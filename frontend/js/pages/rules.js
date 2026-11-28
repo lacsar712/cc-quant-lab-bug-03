@@ -1,9 +1,12 @@
 import { api } from "../api.js";
 
+// 策略指纹模板固定键序：版次 -> 品种键（指纹设置只读提示，不可在此改拼序）。
+export const STRATFP_KEY_ORDER = ["版次", "品种键"];
+
 export const RulesPanel = {
   name: "RulesPanel",
   data() {
-    return { rules: [], draft: {} };
+    return { rules: [], draft: {}, fpKeyOrder: STRATFP_KEY_ORDER.join("→") };
   },
   async mounted() {
     await this.load();
@@ -11,6 +14,7 @@ export const RulesPanel = {
   template: `
   <section>
     <h2>规则键值</h2>
+    <p class="fp-keyorder-hint">策略指纹固定键序：<b>{{ fpKeyOrder }}</b>；反序指纹拒回刷、沉冷档，不进正序账册。</p>
     <table class="data-table">
       <thead><tr><th>键</th><th>值</th><th>说明</th><th>操作</th></tr></thead>
       <tbody>

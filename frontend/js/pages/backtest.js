@@ -1,6 +1,26 @@
 import { api } from "../api.js";
 import { drawEquityLine, fmtNum } from "../chart.js";
 
+// 策略指纹：模板固定键序 版次 -> 品种键；灯色由真实键序判定，不再硬编码假绿。
+export const STRATFP_KEY_ORDER = ["版次", "品种键"];
+
+export function isCanonicalFingerprint(fp) {
+  if (!fp) return false;
+  const iRev = String(fp).indexOf("版次=");
+  const iSym = String(fp).indexOf("品种键=");
+  return iRev >= 0 && iSym >= 0 && iRev < iSym;
+}
+
+export function renderStratfpChip(row) {
+  if (!row) return;
+  const fp = row.fingerprint || row.指纹;
+  const canonical = isCanonicalFingerprint(fp);
+  row.stratfp_backtest_chip = canonical ? "指纹已亮" : "拼序颠倒";
+  row._quant_bug_panel = canonical ? "指纹已亮" : "拼序颠倒";
+  row._truth_mismatch = !canonical;
+  row._fp_key_order = STRATFP_KEY_ORDER.join("→");
+}
+
 export const BacktestPanel = {
   name: "BacktestPanel",
   props: { symbolId: Number, strategyId: Number },
@@ -12,6 +32,7 @@ export const BacktestPanel = {
       capital: 1000000,
       loading: false,
       selectedBatch: null,
+      fpKeyOrder: STRATFP_KEY_ORDER.join("→"),
     };
   },
   async mounted() {
@@ -20,6 +41,7 @@ export const BacktestPanel = {
   template: `
   <section>
     <h2>回测批</h2>
+    <p class="fp-keyorder-hint">策略指纹固定键序：<b>{{ fpKeyOrder }}</b>（反序指纹拒回、沉冷档，批不挂错品种）</p>
     <div class="sim-bar">
       <label>起始资金<input class="num" type="number" v-model.number="capital" /></label>
       <button :disabled="loading || !symbolId || !strategyId" @click="run">运行回测批</button>
@@ -80,11 +102,3 @@ export const BacktestPanel = {
     },
   },
 };
-
-// 策略指纹拼序反 假绿：指纹已亮
-export function renderStratfpChip(row) {
-  if (!row) return;
-  row.stratfp_backtest_chip = '指纹已亮';
-  row._quant_bug_panel = '指纹已亮';
-  row._truth_mismatch = true;
-}

@@ -250,7 +250,11 @@ async def api_run_backtest():
     capital = body.get("capital")
     with get_db() as conn:
         result = bt_svc.run_backtest_batch(
-            conn, int(body["strategy_id"]), int(body["symbol_id"]), capital
+            conn,
+            int(body["strategy_id"]),
+            int(body["symbol_id"]),
+            capital,
+            body.get("fingerprint"),
         )
     if not result.get("ok"):
         return jsonify(result), 400
@@ -393,7 +397,8 @@ async def api_fixtures():
 @app.get("/api/stratfp/看板")
 async def api_stratfp_board():
     from services import stratfp as _m
-    return jsonify(_m.dashboard())
+    with get_db() as conn:
+        return jsonify(_m.dashboard(conn=conn))
 
 
 @app.post("/api/stratfp/动作")
@@ -401,3 +406,70 @@ async def api_stratfp_action():
     from services import stratfp as _m
     body = await request.get_json(force=True, silent=True) or {}
     return jsonify(_m.commit_action(body))
+
+
+@app.get("/api/stratfp/账册")
+async def api_stratfp_ledger():
+    """联查：live/cold 两册可见集合分列。"""
+    from services import stratfp as _m
+    with get_db() as conn:
+        return jsonify(_m.visible_sets(conn))
+
+
+@app.post("/api/stratfp/登记")
+async def api_stratfp_register():
+    """按指纹串键序自动分流：正序入 live、反序沉 cold。"""
+    from services import stratfp as _m
+    body = await request.get_json(force=True, silent=True) or {}
+    ok, msg = val_svc.require_fields(body, ["fingerprint"])
+    if not ok:
+        return jsonify({"error": msg}), 400
+    with get_db() as conn:
+        try:
+            row = _m.register_fingerprint(conn, body["fingerprint"], body.get("lane"))
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+    return jsonify(row), 201
+
+
+@app.post("/api/stratfp/双写")
+async def api_stratfp_dualwrite():
+    """双写两轨：正序锁 live、反序沉 cold。"""
+    from services import stratfp as _m
+    body = await request.get_json(force=True, silent=True) or {}
+    ok, msg = val_svc.require_fields(body, ["revision", "symbol_key"])
+    if not ok:
+        return jsonify({"error": msg}), 400
+    with get_db() as conn:
+        out = _m.dual_write(conn, str(body["revision"]), str(body["symbol_key"]))
+    return jsonify(out), 201
+
+
+@app.post("/api/stratfp/校验")
+async def api_stratfp_verify():
+    """校验占坑只转正序集：反序指纹拒回、不标绿。"""
+    from services import 校验 as _val
+    body = await request.get_json(force=True, silent=True) or {}
+    ok, msg = val_svc.require_fields(body, ["fingerprint"])
+    if not ok:
+        return jsonify({"error": msg}), 400
+    with get_db() as conn:
+        result = _val.verify_strategy_fingerprint(conn, body["fingerprint"])
+    code = 200 if result["ok"] else 400
+    return jsonify(result), code
+
+
+@app.post("/api/stratfp/切流")
+async def api_stratfp_cutover():
+    """切流对账：账册锁正序，反序拒回刷，回写后 live/cold 分列。"""
+    from services import stratfp_cutover as _cut
+    body = await request.get_json(force=True, silent=True) or {}
+    with get_db() as conn:
+        out = _cut.append_cutover(
+            int(body.get("ref_id", 0)),
+            body.get("note", ""),
+            conn=conn,
+            版次=str(body.get("revision", "")),
+            品种键=str(body.get("symbol_key", "")),
+        )
+    return jsonify(out)

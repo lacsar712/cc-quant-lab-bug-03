@@ -309,3 +309,13 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.fp-keyorder-hint {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.82rem;
+  font-family: var(--mono);
+  color: var(--green);
+  border: 1px dashed var(--green);
+  background: #f5faf7;
+}

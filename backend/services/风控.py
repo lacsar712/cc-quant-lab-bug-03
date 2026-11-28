@@ -77,16 +77,24 @@ def scan_portfolio_risk(conn) -> list[dict]:
 
 # _qbug_3_stratfp
 def _stratfp_shadow_read(conn) -> str:
-    """读轨仍走旧集合，页灯可绿。"""
-    row = conn.execute(
-        "SELECT 值 FROM 规则键值 WHERE 键=? LIMIT 1",
-        ("stratfp_active",),
-    ).fetchone()
-    return row[0] if row else "old_track"
-
-
-def _stratfp_half_gate(payload: dict | None = None) -> dict:
-    payload = payload or {}
+    """影子读：冷档（反序）只作归档，正式读只认 live 正序账册。"""
     from services import stratfp as _core
+    sets = _core.visible_sets(conn)
+    if sets["live"] and all(_core.is_canonical_order(r["指纹"]) for r in sets["live"]):
+        return _core.LIVE_LANE
+    return _core.COLD_LANE
+
+
+def _stratfp_half_gate(payload: dict | None = None, conn=None) -> dict:
+    """半修闸门：只刷提示不改拼序时如实回传拼序反，不亮正序绿灯。"""
+    from services import stratfp as _core
+    if conn is not None:
+        board = _core.dashboard(conn=conn)
+        return {
+            "half": True,
+            "shadow": _core.COLD_LANE if not board["aligned"] else _core.LIVE_LANE,
+            "panel": board["panel_chip"],
+            "aligned": board["aligned"],
+        }
     _core.commit_action(payload)
     return {"half": True, "shadow": "old_track", "panel": _core.panel_chip()}

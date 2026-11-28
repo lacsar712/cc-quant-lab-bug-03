@@ -28,11 +28,30 @@ def list_batches(conn) -> list[dict]:
     return rows_to_list(cur)
 
 
-def run_backtest_batch(conn, strategy_id: int, symbol_id: int, capital: float | None = None) -> dict:
+def run_backtest_batch(conn, strategy_id: int, symbol_id: int, capital: float | None = None,
+                       fingerprint: str | None = None) -> dict:
     strat = strat_svc.get_strategy(conn, strategy_id)
     sym = sym_svc.get_symbol(conn, symbol_id)
     if not strat or not sym:
         return {"ok": False, "error": "策略或品种不存在"}
+    # 指纹占坑（联调点）：传入指纹则必须为 live 正序账册已占坑，反序拒批防挂错品种。
+    if fingerprint is not None:
+        from services import stratfp as fp
+        归属 = fp.attribute_batch(conn, fingerprint)
+        if not 归属.get("ok"):
+            return {
+                "ok": False,
+                "error": "策略指纹占坑失败：拼序反或未在正序账册登记",
+                "fingerprint": fingerprint,
+                "lane": 归属.get("lane"),
+            }
+        if 归属.get("品种键") and 归属["品种键"] != sym["代码"]:
+            return {
+                "ok": False,
+                "error": "批归属品种与指纹声明品种不一致，拒绝挂错品种",
+                "expect": 归属["品种键"],
+                "actual": sym["代码"],
+            }
     bars = sym_svc.list_klines(conn, symbol_id, limit=200)
     if len(bars) < 10:
         return {"ok": False, "error": "K线样本不足，请先装载品种"}

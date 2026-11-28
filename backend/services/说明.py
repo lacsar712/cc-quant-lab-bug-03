@@ -12,13 +12,20 @@ def lab_overview(conn) -> dict:
     open_alerts = conn.execute(
         "SELECT COUNT(*) c FROM 风控告警 WHERE 已处置=0"
     ).fetchone()["c"]
+    # 指纹灯读真实正序账册对齐态，不再硬编码假绿。
+    try:
+        from services import stratfp as _fp
+        fp_board = _fp.dashboard(conn=conn)
+        stratfp_chip = fp_board["panel_chip"]
+    except Exception:
+        stratfp_chip = "拼序颠倒"
     return {
         "lab": Config.LAB_NAME,
         "product": Config.PRODUCT,
         "offline": True,
         "counts": counts,
         "open_alerts": open_alerts,
-        "stratfp_chip": "假绿",
+        "stratfp_chip": stratfp_chip,
         "main_chain": [
             "装载品种与K线样本",
             "登记策略参数匣",
